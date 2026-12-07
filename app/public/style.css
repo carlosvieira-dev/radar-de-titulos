@@ -76,3 +76,40 @@ body {
   .poster { max-width: 180px; }
   .choices { grid-template-columns: 1fr 1fr; }
 }
+
+/* Setup and loading panels */
+.panel {
+  margin: var(--gap) 0;
+  padding: var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.panel h2 { margin-top: 0; }
+.panel a { color: var(--accent); }
+.panel ol { padding-left: 20px; }
+.panel li { margin-bottom: 8px; }
+.row { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.row input {
+  flex: 1 1 260px;
+  font: inherit;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+}
+.row button {
+  font: inherit;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+.panel progress { width: 100%; height: 14px; accent-color: var(--accent); }
+.note { color: var(--muted); font-size: 0.85em; }
+.error { color: #dc2626; font-size: 0.9em; }
+.credits { margin-top: calc(var(--gap) * 2); color: var(--muted); font-size: 0.75em; text-align: center; }
+[hidden] { display: none !important; }

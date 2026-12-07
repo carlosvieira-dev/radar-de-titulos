@@ -12,23 +12,55 @@
     <p class="progress" id="progress"></p>
   </header>
 
-  <main class="card" id="card">
-    <img class="poster" id="poster" alt="">
-    <section class="info">
-      <p class="meta" id="meta"></p>
-      <h2 id="title"></h2>
-      <p class="original" id="original"></p>
-      <p class="tags" id="tags"></p>
-      <p class="overview" id="overview"></p>
-    </section>
-  </main>
+  <!-- First run: TMDB key -->
+  <section class="panel" id="setup" hidden>
+    <h2>Primeiro acesso</h2>
+    <p>O Radar busca filmes e séries no TMDB, uma base gratuita. Para isso, você precisa de uma chave própria. Leva uns 5 minutos e é feito uma vez só.</p>
+    <ol>
+      <li>Crie uma conta grátis em <a href="https://www.themoviedb.org/signup" target="_blank" rel="noopener">themoviedb.org</a> e confirme o e-mail.</li>
+      <li>Abra a página <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">Configurações &gt; API</a> e peça uma chave de desenvolvedor, para uso pessoal.</li>
+      <li>Copie a <strong>Chave da API</strong>, a mais curta. O "Token de leitura", bem mais longo, não serve aqui.</li>
+    </ol>
+    <form id="setup-form">
+      <label for="key">Cole a chave aqui</label>
+      <div class="row">
+        <input id="key" autocomplete="off" spellcheck="false" placeholder="ex.: 1a2b3c...">
+        <button type="submit">Salvar e começar</button>
+      </div>
+      <p class="error" id="setup-error" hidden>Essa chave não funcionou. Confira se copiou a "Chave da API" inteira.</p>
+    </form>
+    <p class="note">A chave fica salva só no seu computador.</p>
+  </section>
 
-  <nav class="choices" id="choices"></nav>
+  <!-- Downloading titles -->
+  <section class="panel" id="loading" hidden>
+    <h2>Buscando títulos</h2>
+    <p>Trazendo uma mistura de sucessos, clássicos de várias épocas e produções menores. Leva alguns minutos.</p>
+    <progress id="bar" max="1" value="0"></progress>
+    <p class="note" id="loading-text"></p>
+  </section>
 
-  <footer class="bottom">
-    <button class="undo" id="undo" type="button">Voltar ao anterior</button>
-    <span class="hint">Atalhos: teclas 1 a 5 · Backspace volta</span>
-  </footer>
+  <!-- Rating -->
+  <section id="rating" hidden>
+    <main class="card" id="card">
+      <img class="poster" id="poster" alt="">
+      <div class="info">
+        <p class="meta" id="meta"></p>
+        <h2 id="title"></h2>
+        <p class="original" id="original"></p>
+        <p class="tags" id="tags"></p>
+        <p class="overview" id="overview"></p>
+      </div>
+    </main>
+    <nav class="choices" id="choices"></nav>
+    <footer class="bottom">
+      <button class="undo" id="undo" type="button">Voltar ao anterior</button>
+      <button class="undo" id="more" type="button">Buscar mais títulos</button>
+      <span class="hint">Atalhos: teclas 1 a 5 · Backspace volta</span>
+    </footer>
+  </section>
+
+  <p class="credits">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</p>
 
   <script src="app.js"></script>
 </body>

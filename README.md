@@ -14,9 +14,15 @@ Streaming platforms recommend what keeps you watching. Radar de Títulos does th
 4. **A small neural network learns your taste.** Built with TensorFlow.js.
 5. **Recommendations with a discovery bias.** Compared side by side with a "default" ranking, so you can see the difference.
 
-## Getting started
+## Getting started (double-click)
 
-Requirements: [Node.js](https://nodejs.org/) and a free TMDB API key.
+1. Install [Node.js](https://nodejs.org/) (LTS), free.
+2. On this page, click **Code > Download ZIP** and unzip it.
+3. Double-click **`iniciar.bat`** (Windows) or **`iniciar.command`** (Mac).
+
+The page opens in your browser. On the first run it guides you to create a free TMDB key (about 5 minutes, once) and then downloads the titles.
+
+### From the terminal
 
 ```bash
 git clone https://github.com/carlosvieira-dev/radar-de-titulos.git

@@ -14,7 +14,7 @@ if (!v_apiKey) throw new Error('TMDB_API_KEY is missing in .env');
 
 // Tuning
 const v_config = {
-  batchSize: 3000,                                    // new titles per run
+  batchSize: Number(process.env.BATCH_SIZE) || 3000,  // new titles per run
   mix: { anchor: 0.2, eras: 0.4, offRadar: 0.4 },     // share of each layer
   typeShare: { movie: 0.6, tv: 0.4 },                 // movies vs series
   anchorMinVotes: { movie: 1000, tv: 500 },

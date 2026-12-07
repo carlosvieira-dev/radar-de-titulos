@@ -1,17 +1,22 @@
-// Local server for the rating screen (stage 1). No dependencies.
-// Usage: npm start  ->  open http://localhost:3000
-// Reads data/titles.json and saves ratings to data/ratings.json.
+// Local server for Radar de Títulos. No dependencies.
+// Usage: double-click iniciar.bat (Windows) / iniciar.command (Mac), or run: npm start
+// First run: the page guides the person to paste a TMDB key and downloads the titles.
 
 import { createServer } from 'node:http';
+import { spawn, exec } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 
 const v_config = {
   port: 3000,
+  host: '127.0.0.1',                                // only this computer can open the page
+  envFile: '.env',
   titlesFile: 'data/titles.json',
   ratingsFile: 'data/ratings.json',
   publicDir: 'app/public',
-  warmup: 30,                                       // first N titles come only from the anchor layer
+  firstBatch: 1000,                                 // titles on the first run (a few minutes)
+  moreBatch: 1000,                                  // titles per "fetch more" click
+  warmup: 30,                                       // first N ratings come only from the anchor layer
   mix: { anchor: 0.5, eras: 0.25, offRadar: 0.25 }, // after warmup
 };
 
@@ -24,9 +29,41 @@ const v_options = [
   { key: 'unknown', label: 'Não conheço', score: null },
 ];
 
-const v_titles = JSON.parse(await readFile(v_config.titlesFile, 'utf8'));
-let v_ratings = [];
-try { v_ratings = JSON.parse(await readFile(v_config.ratingsFile, 'utf8')); } catch { /* first run */ }
+const readJson = async (p_file, p_default) => {
+  try { return JSON.parse(await readFile(p_file, 'utf8')); } catch { return p_default; }
+};
+
+let v_titles = await readJson(v_config.titlesFile, []);
+let v_ratings = await readJson(v_config.ratingsFile, []);
+const v_fetch = { running: false, done: 0, total: 0, error: null };
+
+async function hasKey() {
+  try { return /^TMDB_API_KEY=\w{20,}/m.test(await readFile(v_config.envFile, 'utf8')); } catch { return false; }
+}
+
+async function saveKey(p_key) {
+  const v_res = await fetch(`https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(p_key)}`);
+  if (!v_res.ok) return false;
+  await writeFile(v_config.envFile, `# TMDB API key (v3 auth). Never commit this file.\nTMDB_API_KEY=${p_key}\n`, 'utf8');
+  return true;
+}
+
+// Runs the fetch script in the background and tracks its progress
+function startFetch(p_batch) {
+  if (v_fetch.running) return;
+  Object.assign(v_fetch, { running: true, done: 0, total: p_batch, error: null });
+  const v_child = spawn(process.execPath, ['scripts/fetch-titles.mjs'], { env: { ...process.env, BATCH_SIZE: String(p_batch) } });
+  v_child.stdout.on('data', (p_chunk) => {
+    const v_match = [...String(p_chunk).matchAll(/details: (\d+)\/(\d+)/g)].pop();
+    if (v_match) { v_fetch.done = Number(v_match[1]); v_fetch.total = Number(v_match[2]); }
+  });
+  v_child.stderr.on('data', (p_chunk) => { v_fetch.error = String(p_chunk).split('\n')[0]; });
+  v_child.on('close', async (p_code) => {
+    v_titles = await readJson(v_config.titlesFile, []);
+    v_fetch.running = false;
+    if (p_code !== 0 && !v_fetch.error) v_fetch.error = 'A busca parou com erro.';
+  });
+}
 
 const saveRatings = () => writeFile(v_config.ratingsFile, JSON.stringify(v_ratings, null, 2), 'utf8');
 
@@ -67,8 +104,26 @@ const readBody = async (p_req) => {
   return JSON.parse(v_body || '{}');
 };
 
-createServer(async (p_req, p_res) => {
+const v_server = createServer(async (p_req, p_res) => {
   try {
+    if (p_req.url === '/api/status') {
+      return json(p_res, { hasKey: await hasKey(), titles: v_titles.length, fetch: v_fetch });
+    }
+
+    if (p_req.url === '/api/setup' && p_req.method === 'POST') {
+      const { key } = await readBody(p_req);
+      const v_key = String(key || '').trim();
+      if (!/^\w{20,}$/.test(v_key) || !(await saveKey(v_key))) return json(p_res, { ok: false }, 400);
+      if (!v_titles.length) startFetch(v_config.firstBatch);
+      return json(p_res, { ok: true });
+    }
+
+    if (p_req.url === '/api/fetch-more' && p_req.method === 'POST') {
+      if (!(await hasKey())) return json(p_res, { ok: false }, 400);
+      startFetch(v_titles.length ? v_config.moreBatch : v_config.firstBatch);
+      return json(p_res, { ok: true });
+    }
+
     if (p_req.url === '/api/next') return json(p_res, { title: nextTitle(), options: v_options, stats: stats() });
 
     if (p_req.url === '/api/rate' && p_req.method === 'POST') {
@@ -95,4 +150,26 @@ createServer(async (p_req, p_res) => {
   } catch (v_err) {
     json(p_res, { error: v_err.code === 'ENOENT' ? 'not found' : 'server error' }, v_err.code === 'ENOENT' ? 404 : 500);
   }
-}).listen(v_config.port, () => console.log(`Radar de Títulos: http://localhost:${v_config.port}`));
+});
+
+// Opens the page in the default browser (used by the double-click launchers)
+function openBrowser() {
+  if (process.env.OPEN_BROWSER !== '1') return;
+  const v_url = `http://localhost:${v_config.port}`;
+  const v_cmd = process.platform === 'win32' ? `start "" ${v_url}` : process.platform === 'darwin' ? `open ${v_url}` : `xdg-open ${v_url}`;
+  exec(v_cmd);
+}
+
+v_server.on('error', (p_err) => {
+  if (p_err.code === 'EADDRINUSE') { // already running: just open the page
+    console.log('O Radar já está aberto. Abrindo o navegador...');
+    openBrowser();
+    setTimeout(() => process.exit(0), 1000);
+  } else throw p_err;
+});
+
+v_server.listen(v_config.port, v_config.host, () => {
+  console.log(`Radar de Títulos rodando em http://localhost:${v_config.port}`);
+  console.log('Deixe esta janela aberta enquanto usa. Para fechar o Radar, feche a janela.');
+  openBrowser();
+});
