@@ -1,0 +1,78 @@
+/* Size and spacing knobs: change these first */
+:root {
+  --base-font: 16px;      /* overall text size */
+  --poster-width: 220px;  /* poster size on wide screens */
+  --gap: 24px;            /* space between blocks */
+  --radius: 12px;
+
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --text: #1d1d1f;
+  --muted: #6b6b70;
+  --accent: #c2410c;
+  --border: #e4e2dc;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416;
+    --surface: #1e1e22;
+    --text: #ececef;
+    --muted: #9a9aa2;
+    --accent: #fb923c;
+    --border: #2e2e34;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto;
+  max-width: 860px;
+  padding: var(--gap) 16px;
+  font: var(--base-font)/1.5 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.top h1 { margin: 0; font-size: 1.3em; }
+.progress { margin: 0; color: var(--muted); font-size: 0.9em; }
+
+.card {
+  display: grid;
+  grid-template-columns: var(--poster-width) 1fr;
+  gap: var(--gap);
+  margin: var(--gap) 0;
+  padding: var(--gap);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.poster { width: 100%; border-radius: 8px; background: var(--border); aspect-ratio: 2 / 3; object-fit: cover; }
+.info h2 { margin: 4px 0; font-size: 1.6em; line-height: 1.2; }
+.meta, .original, .tags { margin: 0; color: var(--muted); font-size: 0.9em; }
+.tags { margin-top: 8px; }
+.overview { margin-top: 16px; }
+
+.choices { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.choices button, .undo {
+  font: inherit;
+  padding: 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.choices button:hover { border-color: var(--accent); color: var(--accent); }
+.choices kbd { display: block; color: var(--muted); font-size: 0.8em; }
+
+.bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: var(--gap); flex-wrap: wrap; }
+.undo { padding: 8px 14px; }
+.hint { color: var(--muted); font-size: 0.85em; }
+
+/* Phones: poster on top, buttons in two columns */
+@media (max-width: 640px) {
+  .card { grid-template-columns: 1fr; }
+  .poster { max-width: 180px; }
+  .choices { grid-template-columns: 1fr 1fr; }
+}

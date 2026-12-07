@@ -22,14 +22,16 @@ Requirements: [Node.js](https://nodejs.org/) and a free TMDB API key.
 git clone https://github.com/carlosvieira-dev/radar-de-titulos.git
 cd radar-de-titulos
 cp .env.example .env   # then paste your TMDB API key into .env
+npm run fetch          # downloads a random mixed batch of titles (run again to add more)
+npm start              # opens the rating screen at http://localhost:3000
 ```
 
-More steps will be added as the project grows.
+Your titles and ratings stay on your computer, in the `data/` folder.
 
 ## Roadmap
 
-- [ ] v0.1: fetch titles from TMDB and store their features
-- [ ] v0.2: rating screen
+- [x] v0.1: fetch titles from TMDB and store their features
+- [x] v0.2: rating screen
 - [ ] v0.3: first trained model and recommendations
 - [ ] Later: books, music, weight-tuning screen, comparison with the default ranking
 

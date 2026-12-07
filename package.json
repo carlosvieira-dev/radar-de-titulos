@@ -1,0 +1,12 @@
+{
+  "name": "radar-de-titulos",
+  "version": "0.1.0",
+  "description": "Personal recommender for movies, series and books that favors discovery over engagement.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "fetch": "node scripts/fetch-titles.mjs",
+    "start": "node app/server.mjs"
+  },
+  "license": "MIT"
+}
