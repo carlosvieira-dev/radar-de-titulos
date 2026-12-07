@@ -6,6 +6,8 @@
   "private": true,
   "scripts": {
     "fetch": "node scripts/fetch-titles.mjs",
+    "enrich": "node scripts/enrich-titles.mjs",
+    "imdb": "node scripts/fetch-imdb.mjs",
     "start": "node app/server.mjs"
   },
   "license": "MIT"

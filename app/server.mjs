@@ -31,6 +31,7 @@ const v_options = [
   { key: 'liked', label: 'Assisti e gostei', score: 1 },
   { key: 'interested', label: 'Tenho interesse', score: 0.5 },
   { key: 'unknown', label: 'Não conheço', score: null },
+  { key: 'forgot', label: 'Assisti, não lembro', score: null }, // seen but no opinion: not used for training
   { key: 'disliked', label: 'Assisti e não gostei', score: 0 },
   { key: 'stopped', label: 'Comecei e parei', score: 0.1 },    // gave it a chance, didn't work
   { key: 'never', label: 'Não tenho interesse', score: 0.2 }, // weaker "no" than disliked
@@ -97,10 +98,14 @@ function startFetch(p_batch) {
     if (v_match) { v_fetch.done = Number(v_match[1]); v_fetch.total = Number(v_match[2]); }
   });
   v_child.stderr.on('data', (p_chunk) => { v_fetch.error = String(p_chunk).split('\n')[0]; });
-  v_child.on('close', async (p_code) => {
-    v_titles = await readJson(v_config.titlesFile, []);
-    v_fetch.running = false;
+  v_child.on('close', (p_code) => {
     if (p_code !== 0 && !v_fetch.error) v_fetch.error = 'A busca parou com erro.';
+    // Then add IMDb ratings to the new titles (a failure here does not block the app)
+    const v_imdb = spawn(process.execPath, ['scripts/fetch-imdb.mjs']);
+    v_imdb.on('close', async () => {
+      v_titles = await readJson(v_config.titlesFile, []);
+      v_fetch.running = false;
+    });
   });
 }
 
@@ -118,7 +123,7 @@ function nextTitle() {
   const v_seen = new Set(v_ratings.map((r) => r.id));
   const v_pending = v_titles.filter((t) => !v_seen.has(t.id));
   if (!v_pending.length) return null;
-  const v_rated = v_ratings.filter((r) => r.choice !== 'unknown').length;
+  const v_rated = v_ratings.filter((r) => r.score !== null).length; // ratings with an opinion
   if (v_rated < v_config.warmup) { // warmup: biggest hits, easy to rate
     const v_hits = [...v_pending].sort((a, b) => b.votes - a.votes).slice(0, v_config.warmupPool);
     return v_hits[Math.floor(Math.random() * v_hits.length)];
@@ -247,10 +252,12 @@ const v_server = createServer(async (p_req, p_res) => {
       return json(p_res, { title: v_last ? v_titles.find((t) => t.id === v_last.id) : null });
     }
 
-    const v_file = p_req.url === '/' ? 'index.html' : p_req.url.slice(1);
+    const v_path = p_req.url.split('?')[0];
+    const v_file = v_path === '/' ? 'index.html' : v_path.slice(1);
     if (!/^[\w.-]+$/.test(v_file)) return json(p_res, { error: 'not found' }, 404);
     const v_content = await readFile(join(v_config.publicDir, v_file));
-    p_res.writeHead(200, { 'Content-Type': `${v_types[extname(v_file)] || 'text/plain'}; charset=utf-8` });
+    // no-store: after an update the browser always gets the new page, never an old cached copy
+    p_res.writeHead(200, { 'Content-Type': `${v_types[extname(v_file)] || 'text/plain'}; charset=utf-8`, 'Cache-Control': 'no-store' });
     p_res.end(v_content);
   } catch (v_err) {
     json(p_res, { error: v_err.code === 'ENOENT' ? 'not found' : 'server error' }, v_err.code === 'ENOENT' ? 404 : 500);

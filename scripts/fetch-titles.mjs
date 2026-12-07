@@ -7,10 +7,7 @@
 // Requires TMDB_API_KEY in .env (see .env.example).
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-
-process.loadEnvFile('.env');
-const v_apiKey = process.env.TMDB_API_KEY;
-if (!v_apiKey) throw new Error('TMDB_API_KEY is missing in .env');
+import { fetchDetails, tmdb, toTitle } from './tmdb.mjs';
 
 // Tuning
 const v_config = {
@@ -28,17 +25,6 @@ const v_config = {
 };
 
 const pick = (p_list) => p_list[Math.floor(Math.random() * p_list.length)];
-
-async function tmdb(p_path, p_params = {}) {
-  const v_url = new URL(`https://api.themoviedb.org/3${p_path}`);
-  v_url.search = new URLSearchParams({ api_key: v_apiKey, language: v_config.language, ...p_params });
-  for (let v_try = 1; v_try <= 3; v_try++) {
-    const v_res = await fetch(v_url);
-    if (v_res.ok) return v_res.json();
-    if (v_res.status !== 429 || v_try === 3) throw new Error(`TMDB ${v_res.status} on ${p_path}`);
-    await new Promise((r) => setTimeout(r, 1000 * v_try)); // rate limit: wait and retry
-  }
-}
 
 // Discover filters for each layer (a new random variation on every call)
 function layerFilters(p_layer, p_type) {
@@ -80,31 +66,6 @@ async function randomPageIds(p_layer, p_type) {
   return v_data.results.map((r) => r.id);
 }
 
-function toTitle(p_type, p_d, p_layer) {
-  const v_isMovie = p_type === 'movie';
-  const v_date = v_isMovie ? p_d.release_date : p_d.first_air_date;
-  return {
-    id: `${p_type}-${p_d.id}`,
-    type: v_isMovie ? 'movie' : 'series',
-    layer: p_layer,
-    title: v_isMovie ? p_d.title : p_d.name,
-    originalTitle: v_isMovie ? p_d.original_title : p_d.original_name,
-    year: v_date ? Number(v_date.slice(0, 4)) : null,
-    runtime: v_isMovie ? p_d.runtime : (p_d.episode_run_time?.[0] ?? null),
-    seasons: v_isMovie ? null : p_d.number_of_seasons,
-    genres: p_d.genres.map((g) => g.name),
-    countries: v_isMovie ? p_d.production_countries.map((c) => c.iso_3166_1) : p_d.origin_country,
-    originalLanguage: p_d.original_language,
-    rating: p_d.vote_average,
-    votes: p_d.vote_count,
-    directors: v_isMovie
-      ? p_d.credits.crew.filter((c) => c.job === 'Director').map((c) => c.name)
-      : p_d.created_by.map((c) => c.name),
-    overview: p_d.overview,
-    poster: p_d.poster_path ? `https://image.tmdb.org/t/p/w342${p_d.poster_path}` : null,
-  };
-}
-
 // Load what we already have, so each run only adds new titles
 let v_existing = [];
 try { v_existing = JSON.parse(await readFile(v_config.file, 'utf8')); } catch { /* first run */ }
@@ -136,7 +97,7 @@ const v_new = [];
 for (let v_i = 0; v_i < v_queue.length; v_i += v_config.concurrency) {
   const v_batch = v_queue.slice(v_i, v_i + v_config.concurrency);
   const v_details = await Promise.all(
-    v_batch.map((q) => tmdb(`/${q.type}/${q.id}`, { append_to_response: 'credits' }).catch(() => null))
+    v_batch.map((q) => fetchDetails(q.type, q.id).catch(() => null))
   );
   v_details.forEach((d, i) => d && v_new.push(toTitle(v_batch[i].type, d, v_batch[i].layer)));
   process.stdout.write(`\rdetails: ${v_new.length}/${v_queue.length}`);

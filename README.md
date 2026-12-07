@@ -30,6 +30,7 @@ git clone https://github.com/carlosvieira-dev/radar-de-titulos.git
 cd radar-de-titulos
 cp .env.example .env   # then paste your TMDB API key into .env
 npm run fetch          # downloads a random mixed batch of titles (run again to add more)
+npm run imdb           # adds IMDb ratings (downloads IMDb's public ratings file, at most once a day)
 npm start              # opens the rating screen at http://localhost:3000
 ```
 
@@ -46,6 +47,8 @@ Your titles and ratings stay on your computer, in the `data/` folder.
 ## Credits
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+IMDb ratings come from the [IMDb non-commercial datasets](https://developer.imdb.com/non-commercial-datasets/), for personal and non-commercial use. The file is downloaded to your computer and is never included in this repository.
 
 ## License
 

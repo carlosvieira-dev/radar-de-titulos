@@ -141,7 +141,9 @@ function render(p_title, p_stats) {
     genresOf(p_title).join(', '),
     p_title.countries.join(', '),
     p_title.directors.length ? `${p_title.type === 'movie' ? 'Direção' : 'Criação'}: ${p_title.directors.join(', ')}` : '',
-    `Nota ${p_title.rating.toFixed(1)} (${p_title.votes} votos)`,
+    p_title.imdbRating
+      ? `IMDb ${p_title.imdbRating.toFixed(1)} (${p_title.imdbVotes.toLocaleString('pt-BR')} votos)`
+      : `Nota ${p_title.rating.toFixed(1)} (${p_title.votes} votos)`,
   ].filter(Boolean).join(' · ');
   v_el('overview').textContent = p_title.overview || 'Sem sinopse.';
 }

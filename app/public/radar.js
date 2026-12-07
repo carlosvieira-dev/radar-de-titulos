@@ -1,7 +1,7 @@
 // Recommendations page: trains the model (stage 3), shows the two rankings (stage 4)
 // and lets the person change weights and filters (stage 5).
 
-import { buildEncoder, genresOf, novelty, v_defaultWeights, v_weightLabels } from './features.js';
+import { buildEncoder, genresOf, likedPeople, novelty, publicRating, v_defaultWeights, v_weightLabels } from './features.js';
 import { predictAll, readiness, trainModel, trainingSet } from './model.js';
 
 const v_el = (p_id) => document.getElementById(p_id);
@@ -85,7 +85,7 @@ async function trainAndRecommend() {
   post('/api/settings', v_settings);
   v_el('training').hidden = false;
   v_el('train').disabled = true;
-  const { model, hitRate, tested } = await trainModel(v_set, v_encoder, v_settings.weights, (p_epoch, p_total) => {
+  const { model, hitRate, tested, affinity } = await trainModel(v_set, v_encoder, v_settings.weights, (p_epoch, p_total) => {
     v_el('training-bar').max = p_total;
     v_el('training-bar').value = p_epoch;
     v_el('training-text').textContent = `Treinando o modelo... ${Math.round((p_epoch / p_total) * 100)}%`;
@@ -93,12 +93,12 @@ async function trainAndRecommend() {
 
   const v_seen = new Set(v_ratings.map((r) => r.id));
   const v_unseen = v_titles.filter((t) => !v_seen.has(t.id));
-  const v_chances = predictAll(model, v_unseen, v_encoder, v_settings.weights);
+  const v_chances = predictAll(model, v_unseen, v_encoder, v_settings.weights, affinity);
   model.dispose();
 
   const v_liked = new Map();
   for (const s of v_set.filter((s) => s.score >= 0.5)) for (const g of genresOf(s.title)) v_liked.set(g, (v_liked.get(g) || 0) + 1);
-  v_last = { unseen: v_unseen, chances: new Map(v_unseen.map((t, i) => [t.id, v_chances[i]])), likedGenres: v_liked };
+  v_last = { unseen: v_unseen, chances: new Map(v_unseen.map((t, i) => [t.id, v_chances[i]])), likedGenres: v_liked, affinity };
 
   // Active learning: the titles the model is most unsure about go to the rating screen first
   const v_doubts = v_unseen
@@ -134,7 +134,7 @@ function showRankings() {
 
   const v_default = [...v_pool].sort((a, b) => b.votes - a.votes).slice(0, v_pageConfig.listSize);
   // Radar = chance you like it x quality (critics/public rating) x discovery bonus for lesser-known titles
-  const quality = (t) => Math.min(1, Math.max(0.1, ((t.rating || 0) - v_pageConfig.qualityFloor) / (10 - v_pageConfig.qualityFloor)));
+  const quality = (t) => Math.min(1, Math.max(0.1, (publicRating(t) - v_pageConfig.qualityFloor) / (10 - v_pageConfig.qualityFloor)));
   const radarScore = (t) => v_last.chances.get(t.id) * quality(t) * (1 + v_settings.discovery * novelty(v_encoder, t));
   const v_radar = [...v_pool].sort((a, b) => radarScore(b) - radarScore(a)).slice(0, v_pageConfig.listSize);
 
@@ -147,8 +147,10 @@ function reasons(p_title) {
   const v_out = [];
   const v_genres = genresOf(p_title).filter((g) => v_last.likedGenres.has(g))
     .sort((a, b) => v_last.likedGenres.get(b) - v_last.likedGenres.get(a)).slice(0, 2);
+  const v_people = likedPeople(v_last.affinity, p_title).slice(0, 2);
+  if (v_people.length) v_out.push(`tem ${v_people.join(' e ')}, de quem você já gostou`);
   if (v_genres.length) v_out.push(`você gostou de outros de ${v_genres.join(' e ')}`);
-  if (p_title.rating >= 7.5) v_out.push(`nota ${p_title.rating.toFixed(1)}`);
+  if (publicRating(p_title) >= 7.5) v_out.push(`nota ${publicRating(p_title).toFixed(1)}${p_title.imdbRating ? ' no IMDb' : ''}`);
   if (novelty(v_encoder, p_title) > 0.55) v_out.push('pouco conhecido');
   return v_out.length ? `Por quê: ${v_out.join(' · ')}` : '';
 }
@@ -209,6 +211,9 @@ async function boot() {
     v_el('not-ready-text').textContent = 'Não consegui carregar o TensorFlow.js. Confira se o computador está conectado à internet e recarregue a página.';
     return;
   }
+  // The data is small: the CPU backend is fast enough and gives the same numbers on every machine
+  // (the WebGL backend gave unstable results in background tabs during tests)
+  await tf.setBackend('cpu');
   trainAndRecommend();
 }
 
