@@ -6,13 +6,14 @@ Streaming platforms recommend what keeps you watching. Radar de Títulos does th
 
 > Status: early stage (v0). The app interface is in Portuguese (pt-BR); code and docs are in English.
 
-## How it works (planned)
+## How it works
 
-1. **Titles with features.** Each title gets comparable features: genres, year, runtime, country, rating, awards. Movie and series data come from [TMDB](https://www.themoviedb.org/); books from [Open Library](https://openlibrary.org/).
-2. **Your ratings become training data.** "Watched and liked", "didn't like", "want to watch" and so on.
-3. **Titles become vectors.** One-hot encoding for categories, normalization for numbers, with adjustable weights.
-4. **A small neural network learns your taste.** Built with TensorFlow.js.
-5. **Recommendations with a discovery bias.** Compared side by side with a "default" ranking, so you can see the difference.
+1. **Titles with features.** A random mix of big hits, good titles from many decades and countries, and well-rated titles with few votes. Data comes from [TMDB](https://www.themoviedb.org/).
+2. **Your ratings become training data.** Six options, from "watched and liked" to "not interested", plus "started and stopped" and "liked only some seasons" for series. Titles you want to see go to *My list*, with where to watch them in Brazil.
+3. **Titles become vectors.** One-hot encoding for genre, decade, country, language and type; numbers (year, runtime, rating, votes) scaled to 0..1; each group has an adjustable weight (`app/public/features.js`).
+4. **A small neural network learns your taste.** TensorFlow.js, trained in the browser; it reports its hit rate on ratings it did not see during training (`app/public/model.js`).
+5. **Recommendations with a discovery bias.** Shown side by side with a "default" ranking (most popular), each with a short "why" (`app/public/radar.js`).
+6. **You control it.** Weights per group, discovery strength, decades and type. The titles the model is most unsure about are shown first on the rating screen (active learning).
 
 ## Getting started (double-click)
 
@@ -38,8 +39,9 @@ Your titles and ratings stay on your computer, in the `data/` folder.
 
 - [x] v0.1: fetch titles from TMDB and store their features
 - [x] v0.2: rating screen
-- [ ] v0.3: first trained model and recommendations
-- [ ] Later: books, music, weight-tuning screen, comparison with the default ranking
+- [x] v0.3: first trained model, recommendations and comparison with the default ranking
+- [x] v0.4: weights screen, decade filter, my list with where to watch, active learning
+- [ ] Later: awards (Wikidata), online version, books, music
 
 ## Credits
 

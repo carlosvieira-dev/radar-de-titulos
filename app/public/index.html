@@ -9,8 +9,22 @@
 <body>
   <header class="top">
     <h1>Radar de Títulos</h1>
-    <p class="progress" id="progress"></p>
+    <div class="top-right">
+      <p class="progress" id="progress"></p>
+      <button class="undo" id="list-btn" type="button" hidden>Minha lista</button>
+      <a class="undo link-btn" id="radar-btn" href="radar.html" hidden>Recomendações</a>
+    </div>
   </header>
+
+  <!-- Minha lista: titles marked as "Tenho interesse" -->
+  <section id="list" hidden>
+    <div class="list-head">
+      <h2>Minha lista</h2>
+      <button class="undo" id="back" type="button">Voltar a marcar</button>
+    </div>
+    <p class="note" id="list-empty" hidden>Sua lista está vazia. Tudo o que você marcar como "Tenho interesse" aparece aqui.</p>
+    <div id="list-items"></div>
+  </section>
 
   <!-- First run: TMDB key -->
   <section class="panel" id="setup" hidden>
@@ -56,12 +70,12 @@
     <footer class="bottom">
       <button class="undo" id="undo" type="button">Voltar ao anterior</button>
       <button class="undo" id="more" type="button">Buscar mais títulos</button>
-      <span class="hint">Atalhos: teclas 1 a 5 · Backspace volta</span>
+      <span class="hint">Atalhos: teclas 1 a 6 · Backspace volta</span>
     </footer>
   </section>
 
   <p class="credits">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</p>
 
-  <script src="app.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

@@ -1,12 +1,82 @@
 // Radar de Títulos page: first-run setup, title download and the rating screen.
 
+import { genresOf } from './features.js';
+
 const v_el = (p_id) => document.getElementById(p_id);
 const v_typeLabel = { movie: 'Filme', series: 'Série' };
 let v_current = null;
 let v_options = [];
 
 function show(p_section) {
-  for (const v_id of ['setup', 'loading', 'rating']) v_el(v_id).hidden = v_id !== p_section;
+  for (const v_id of ['setup', 'loading', 'rating', 'list']) v_el(v_id).hidden = v_id !== p_section;
+  v_el('list-btn').hidden = !['rating', 'list'].includes(p_section);
+  v_el('radar-btn').hidden = v_el('list-btn').hidden;
+}
+
+// "Onde assistir" in Brazil for a list item (streaming first, then rent/buy)
+async function fillProviders(p_box, p_id) {
+  const v_res = await fetch(`/api/providers?id=${encodeURIComponent(p_id)}`);
+  if (!v_res.ok) return;
+  const v_p = await v_res.json();
+  const v_parts = [];
+  if (v_p.stream.length) v_parts.push(`Streaming: ${v_p.stream.join(', ')}`);
+  if (v_p.rent.length) v_parts.push(`Aluguel: ${v_p.rent.slice(0, 3).join(', ')}`);
+  if (!v_p.stream.length && !v_p.rent.length && v_p.buy.length) v_parts.push(`Compra: ${v_p.buy.slice(0, 3).join(', ')}`);
+  p_box.textContent = v_parts.length ? `Onde assistir: ${v_parts.join(' · ')}` : 'Onde assistir: não disponível no Brasil agora';
+}
+
+// Minha lista
+async function showList() {
+  show('list');
+  const v_res = await fetch('/api/list');
+  if (!v_res.ok) {
+    v_el('list-items').innerHTML = '';
+    v_el('list-empty').textContent = 'Não consegui carregar a lista. Feche a janela do Radar e abra de novo pelo iniciar.bat.';
+    v_el('list-empty').hidden = false;
+    return;
+  }
+  const { titles } = await v_res.json();
+  v_el('list-empty').textContent = 'Sua lista está vazia. Tudo o que você marcar como "Tenho interesse" aparece aqui.';
+  v_el('list-empty').hidden = titles.length > 0;
+  v_el('list-items').innerHTML = '';
+  for (const t of titles) {
+    const v_item = document.createElement('article');
+    v_item.className = 'list-item';
+    v_item.innerHTML = `
+      <img alt="">
+      <div>
+        <p class="meta"></p>
+        <h3></h3>
+        <p class="overview"></p>
+        <p class="where note"></p>
+        <div class="list-actions">
+          <button type="button" data-act="liked">Assisti e gostei</button>
+          <button type="button" data-act="disliked">Assisti e não gostei</button>
+          <button type="button" data-act="remove">Remover</button>
+        </div>
+      </div>`;
+    v_item.querySelector('.meta').textContent = [v_typeLabel[t.type], t.year, genresOf(t).join(', ')].filter(Boolean).join(' · ');
+    v_item.querySelector('h3').textContent = t.title;
+    if (t.poster) v_item.querySelector('img').src = t.poster;
+    v_item.querySelector('.overview').textContent = t.overview || '';
+    v_item.querySelectorAll('button').forEach((p_btn) => {
+      p_btn.onclick = async () => {
+        const v_act = p_btn.dataset.act;
+        if (v_act === 'remove') {
+          await fetch('/api/list/remove', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: t.id }) });
+        } else {
+          await fetch('/api/rate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: t.id, choice: v_act }) });
+        }
+        showList();
+      };
+    });
+    v_el('list-items').append(v_item);
+    fillProviders(v_item.querySelector('.where'), t.id);
+  }
+}
+
+function updateListButton(p_stats) {
+  v_el('list-btn').textContent = `Minha lista (${p_stats.count.interested || 0})`;
 }
 
 // Decides what to show: key setup, download progress or rating
@@ -50,6 +120,7 @@ function render(p_title, p_stats) {
   if (p_stats) {
     const v_rated = p_stats.seen - (p_stats.count.unknown || 0);
     v_el('progress').textContent = `${v_rated} marcados · ${p_stats.seen} vistos de ${p_stats.total}`;
+    updateListButton(p_stats);
   }
   if (!p_title) {
     v_el('title').textContent = 'Você já viu todos os títulos.';
@@ -67,7 +138,7 @@ function render(p_title, p_stats) {
   v_el('title').textContent = p_title.title;
   v_el('original').textContent = p_title.originalTitle !== p_title.title ? p_title.originalTitle : '';
   v_el('tags').textContent = [
-    p_title.genres.join(', '),
+    genresOf(p_title).join(', '),
     p_title.countries.join(', '),
     p_title.directors.length ? `${p_title.type === 'movie' ? 'Direção' : 'Criação'}: ${p_title.directors.join(', ')}` : '',
     `Nota ${p_title.rating.toFixed(1)} (${p_title.votes} votos)`,
@@ -92,17 +163,35 @@ async function loadNext() {
   render(v_data.title, v_data.stats);
 }
 
-async function rate(p_choice) {
+let v_seasonPrompt = false; // true while asking "all seasons or only some?"
+
+async function rate(p_choice, p_detail) {
   if (!v_current) return;
+  // Series liked: ask (optionally) if it was all seasons or only some
+  if (p_choice === 'liked' && v_current.type === 'series' && p_detail === undefined) return askSeasons();
   await fetch('/api/rate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id: v_current.id, choice: p_choice }),
+    body: JSON.stringify({ id: v_current.id, choice: p_choice, detail: p_detail || undefined }),
   });
+  if (v_seasonPrompt) { v_seasonPrompt = false; renderChoices(); }
   loadNext();
 }
 
+function askSeasons() {
+  v_seasonPrompt = true;
+  v_el('choices').innerHTML = '<p class="season-q">Gostou de todas as temporadas?</p>';
+  [['Gostei de tudo', null], ['Só de algumas temporadas', 'partial']].forEach(([p_label, p_detail], p_i) => {
+    const v_btn = document.createElement('button');
+    v_btn.type = 'button';
+    v_btn.innerHTML = `<kbd>${p_i + 1}</kbd>${p_label}`;
+    v_btn.onclick = () => rate('liked', p_detail);
+    v_el('choices').append(v_btn);
+  });
+}
+
 async function undo() {
+  if (v_seasonPrompt) { v_seasonPrompt = false; renderChoices(); return; } // just cancel the question
   const v_data = await (await fetch('/api/undo', { method: 'POST' })).json();
   if (v_data.title) {
     const v_next = await (await fetch('/api/next')).json();
@@ -111,6 +200,8 @@ async function undo() {
 }
 
 v_el('undo').onclick = undo;
+v_el('list-btn').onclick = showList;
+v_el('back').onclick = () => { show('rating'); loadNext(); };
 v_el('more').onclick = async () => {
   await fetch('/api/fetch-more', { method: 'POST' });
   watchFetch();
@@ -118,6 +209,11 @@ v_el('more').onclick = async () => {
 document.addEventListener('keydown', (p_ev) => {
   if (v_el('rating').hidden || p_ev.target.tagName === 'INPUT') return;
   const v_n = Number(p_ev.key);
+  if (v_seasonPrompt) {
+    if (v_n === 1) rate('liked', null);
+    if (v_n === 2) rate('liked', 'partial');
+    return;
+  }
   if (v_n >= 1 && v_n <= v_options.length) rate(v_options[v_n - 1].key);
   if (p_ev.key === 'Backspace') { p_ev.preventDefault(); undo(); }
 });

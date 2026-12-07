@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Radar de Títulos - Recomendações</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+</head>
+<body class="wide">
+  <header class="top">
+    <h1>Radar de Títulos</h1>
+    <div class="top-right">
+      <a class="undo link-btn" href="index.html">Marcar títulos</a>
+    </div>
+  </header>
+
+  <!-- Not enough ratings yet -->
+  <section class="panel" id="not-ready" hidden>
+    <h2>Ainda faltam marcações</h2>
+    <p id="not-ready-text"></p>
+    <a class="undo link-btn" href="index.html">Continuar marcando</a>
+  </section>
+
+  <!-- Stage 5: weights and filters -->
+  <details class="panel" id="settings" open>
+    <summary><strong>Ajustes</strong> <span class="note">o que pesa mais na recomendação</span></summary>
+    <div class="settings-grid">
+      <div>
+        <h3>Pesos</h3>
+        <div id="weights"></div>
+        <label class="slider">
+          <span>Força da descoberta <output id="discovery-out"></output></span>
+          <input type="range" id="discovery" min="0" max="1" step="0.05">
+          <small class="note">0 = só o que o modelo acha que você gosta · 1 = puxa forte para títulos pouco conhecidos</small>
+        </label>
+      </div>
+      <div>
+        <h3>Épocas</h3>
+        <div class="checks" id="decades"></div>
+        <h3>Tipo</h3>
+        <div class="checks" id="types"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button type="button" id="train">Treinar e recomendar</button>
+      <button type="button" class="undo" id="reset">Voltar ao padrão</button>
+    </div>
+  </details>
+
+  <!-- Training progress and quality -->
+  <section class="panel" id="training" hidden>
+    <p id="training-text">Treinando o modelo...</p>
+    <progress id="training-bar" max="1" value="0"></progress>
+  </section>
+  <p class="quality" id="quality" hidden></p>
+
+  <!-- Stage 4: the two rankings side by side -->
+  <section class="compare" id="results" hidden>
+    <div>
+      <h2>Padrão <span class="note">o mais popular, como um streaming mostraria</span></h2>
+      <div id="default-list"></div>
+    </div>
+    <div>
+      <h2>Radar <span class="note">o que o modelo acha que você vai gostar, com descoberta</span></h2>
+      <div id="radar-list"></div>
+    </div>
+  </section>
+
+  <p class="credits">Este produto usa a API do TMDB, mas não é endossado nem certificado pelo TMDB.</p>
+  <script type="module" src="radar.js"></script>
+</body>
+</html>
