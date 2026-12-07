@@ -11,7 +11,64 @@ function show(p_section) {
   for (const v_id of ['setup', 'loading', 'rating', 'list']) v_el(v_id).hidden = v_id !== p_section;
   v_el('list-btn').hidden = !['rating', 'list'].includes(p_section);
   v_el('radar-btn').hidden = v_el('list-btn').hidden;
+  v_el('focus').hidden = p_section !== 'rating';
 }
+
+// ---------- Focus: rate one genre / subgenre ----------
+let v_focus = { genre: '', sub: '' };
+try { v_focus = { ...v_focus, ...JSON.parse(localStorage.getItem('radar-focus') || '{}') }; } catch { /* no storage */ }
+let v_genres = [];
+const focusQuery = () => new URLSearchParams(v_focus).toString();
+
+async function loadGenres() {
+  v_genres = (await (await fetch('/api/genres')).json()).genres;
+  const v_select = v_el('focus-genre');
+  v_select.innerHTML = '<option value="">Todos os gêneros</option>';
+  for (const g of v_genres) v_select.add(new Option(`${g.genre} (${g.count})`, g.genre));
+  v_select.value = v_focus.genre;
+  fillSubgenres();
+}
+
+function fillSubgenres() {
+  const v_entry = v_genres.find((g) => g.genre === v_focus.genre);
+  const v_select = v_el('focus-sub');
+  v_select.innerHTML = '<option value="">Todos</option>';
+  for (const s of v_entry?.subs || []) v_select.add(new Option(`${s.name} (${s.count})`, s.name));
+  v_el('focus-sub-box').hidden = !v_entry?.subs.length;
+  v_select.value = v_focus.sub;
+}
+
+function setFocus(p_genre, p_sub) {
+  v_focus = { genre: p_genre, sub: p_sub };
+  try { localStorage.setItem('radar-focus', JSON.stringify(v_focus)); } catch { /* no storage */ }
+  fillSubgenres();
+  loadNext();
+}
+
+function renderFocus(p_stats) {
+  const v_name = [p_stats.genre, p_stats.sub].filter(Boolean).join(' · ');
+  v_el('focus-more').hidden = !p_stats.genre;
+  if (!p_stats.genre) {
+    v_el('focus-progress').textContent = '';
+    v_el('focus-reco').hidden = true;
+    return;
+  }
+  v_el('focus-progress').textContent = p_stats.ready
+    ? `${v_name}: ${p_stats.rated} marcações, recomendações liberadas`
+    : `${v_name}: ${p_stats.rated} de ${p_stats.needed} marcações para liberar as recomendações` +
+      (p_stats.rated >= p_stats.needed ? ' (precisa de pelo menos 3 "gostei" e 3 "não")' : '') +
+      ` · ${p_stats.available} títulos para marcar`;
+  v_el('focus-reco').hidden = !p_stats.ready;
+  v_el('focus-reco').textContent = `Ver recomendações de ${v_name}`;
+  v_el('focus-reco').href = `radar.html?${focusQuery()}`;
+}
+
+v_el('focus-genre').onchange = () => setFocus(v_el('focus-genre').value, '');
+v_el('focus-sub').onchange = () => setFocus(v_focus.genre, v_el('focus-sub').value);
+v_el('focus-more').onclick = async () => {
+  await fetch('/api/fetch-more', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v_focus) });
+  watchFetch();
+};
 
 // "Onde assistir" in Brazil for a list item (streaming first, then rent/buy)
 async function fillProviders(p_box, p_id) {
@@ -89,6 +146,7 @@ async function boot() {
     return watchFetch();
   }
   show('rating');
+  await loadGenres();
   loadNext();
 }
 
@@ -123,8 +181,10 @@ function render(p_title, p_stats) {
     updateListButton(p_stats);
   }
   if (!p_title) {
-    v_el('title').textContent = 'Você já viu todos os títulos.';
-    v_el('overview').textContent = 'Clique em "Buscar mais títulos" para trazer um lote novo.';
+    v_el('title').textContent = v_focus.genre ? 'Acabaram os títulos deste gênero.' : 'Você já viu todos os títulos.';
+    v_el('overview').textContent = v_focus.genre
+      ? 'Clique em "Buscar mais deste gênero" para trazer um lote novo só dele.'
+      : 'Clique em "Buscar mais títulos" para trazer um lote novo.';
     for (const v_id of ['meta', 'original', 'tags']) v_el(v_id).textContent = '';
     v_el('poster').removeAttribute('src');
     return;
@@ -160,7 +220,8 @@ function renderChoices() {
 }
 
 async function loadNext() {
-  const v_data = await (await fetch('/api/next')).json();
+  const v_data = await (await fetch(`/api/next?${focusQuery()}`)).json();
+  renderFocus(v_data.focus);
   if (!v_options.length) { v_options = v_data.options; renderChoices(); }
   render(v_data.title, v_data.stats);
 }
@@ -196,7 +257,8 @@ async function undo() {
   if (v_seasonPrompt) { v_seasonPrompt = false; renderChoices(); return; } // just cancel the question
   const v_data = await (await fetch('/api/undo', { method: 'POST' })).json();
   if (v_data.title) {
-    const v_next = await (await fetch('/api/next')).json();
+    const v_next = await (await fetch(`/api/next?${focusQuery()}`)).json();
+    renderFocus(v_next.focus);
     render(v_data.title, v_next.stats);
   }
 }

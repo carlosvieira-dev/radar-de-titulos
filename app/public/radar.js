@@ -3,6 +3,13 @@
 
 import { buildEncoder, genresOf, likedPeople, novelty, publicRating, v_defaultWeights, v_weightLabels } from './features.js';
 import { predictAll, readiness, trainModel, trainingSet } from './model.js';
+import { matchesSubgenre } from './subgenres.js';
+
+// Optional focus from the rating screen: radar.html?genre=Terror&sub=Found%20footage
+const v_params = new URLSearchParams(location.search);
+const v_pageFocus = { genre: v_params.get('genre') || '', sub: v_params.get('sub') || '' };
+const inPageFocus = (t) => !v_pageFocus.genre
+  || (genresOf(t).includes(v_pageFocus.genre) && (!v_pageFocus.sub || matchesSubgenre(t, v_pageFocus.genre, v_pageFocus.sub)));
 
 const v_el = (p_id) => document.getElementById(p_id);
 const v_typeLabel = { movie: 'Filme', series: 'Série' };
@@ -130,7 +137,7 @@ function showNotReady(p_ready) {
 function showRankings() {
   const v_decades = new Set(v_settings.decades);
   const v_types = new Set(v_settings.types);
-  const v_pool = v_last.unseen.filter((t) => t.year && v_decades.has(String(Math.floor(t.year / 10) * 10)) && v_types.has(t.type));
+  const v_pool = v_last.unseen.filter((t) => t.year && v_decades.has(String(Math.floor(t.year / 10) * 10)) && v_types.has(t.type) && inPageFocus(t));
 
   const v_default = [...v_pool].sort((a, b) => b.votes - a.votes).slice(0, v_pageConfig.listSize);
   // Radar = chance you like it x quality (critics/public rating) x discovery bonus for lesser-known titles
@@ -203,6 +210,12 @@ async function boot() {
   const v_saved = await (await fetch('/api/settings')).json();
   v_settings = { ...defaultSettings(), ...v_saved, weights: { ...v_defaultWeights, ...(v_saved.weights || {}) } };
   renderSettings();
+  if (v_pageFocus.genre) {
+    const v_name = [v_pageFocus.genre, v_pageFocus.sub].filter(Boolean).join(' · ');
+    v_el('focus-title').textContent = `Recomendações de ${v_name}`;
+    v_el('focus-title').hidden = false;
+    v_el('back-link').href = `index.html`;
+  }
   v_el('train').onclick = trainAndRecommend;
   v_el('reset').onclick = () => { v_settings = defaultSettings(); renderSettings(); };
 

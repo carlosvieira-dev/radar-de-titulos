@@ -16,6 +16,19 @@
     </div>
   </header>
 
+  <!-- Focus: rate one genre / subgenre and unlock its recommendations -->
+  <section class="focus" id="focus" hidden>
+    <label>Quero marcar
+      <select id="focus-genre"><option value="">Todos os gêneros</option></select>
+    </label>
+    <label id="focus-sub-box" hidden>Subgênero
+      <select id="focus-sub"><option value="">Todos</option></select>
+    </label>
+    <span class="focus-progress" id="focus-progress"></span>
+    <button class="undo" id="focus-more" type="button" hidden>Buscar mais deste gênero</button>
+    <a class="undo link-btn reco-btn" id="focus-reco" hidden>Ver recomendações</a>
+  </section>
+
   <!-- Minha lista: titles marked as "Tenho interesse" -->
   <section id="list" hidden>
     <div class="list-head">

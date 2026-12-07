@@ -6,6 +6,8 @@ import { createServer } from 'node:http';
 import { spawn, exec } from 'node:child_process';
 import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join } from 'node:path';
+import { genresOf } from './public/features.js';
+import { matchesSubgenre, v_subgenres } from './public/subgenres.js';
 
 const v_config = {
   port: Number(process.env.PORT) || 3000,
@@ -20,6 +22,8 @@ const v_config = {
   providersRegion: 'BR',
   firstBatch: 1000,                                 // titles on the first run (a few minutes)
   moreBatch: 1000,                                  // titles per "fetch more" click
+  focusBatch: 300,                                  // titles per "fetch more of this genre" click
+  focusMinRatings: 20,                              // ratings with opinion inside a genre to unlock its recommendations
   warmup: 30,                                       // first N ratings come from the biggest hits
   warmupPool: 150,                                  // ...drawn at random among the N most-voted unseen titles
   mix: { anchor: 0.5, eras: 0.25, offRadar: 0.25 }, // after warmup
@@ -89,10 +93,11 @@ async function saveKey(p_key) {
 }
 
 // Runs the fetch script in the background and tracks its progress
-function startFetch(p_batch) {
+function startFetch(p_batch, p_focus = {}) {
   if (v_fetch.running) return;
   Object.assign(v_fetch, { running: true, done: 0, total: p_batch, error: null });
-  const v_child = spawn(process.execPath, ['scripts/fetch-titles.mjs'], { env: { ...process.env, BATCH_SIZE: String(p_batch) } });
+  const v_env = { ...process.env, BATCH_SIZE: String(p_batch), GENRE: p_focus.genre || '', SUBGENRE: p_focus.sub || '' };
+  const v_child = spawn(process.execPath, ['scripts/fetch-titles.mjs'], { env: v_env });
   v_child.stdout.on('data', (p_chunk) => {
     const v_match = [...String(p_chunk).matchAll(/details: (\d+)\/(\d+)/g)].pop();
     if (v_match) { v_fetch.done = Number(v_match[1]); v_fetch.total = Number(v_match[2]); }
@@ -119,10 +124,49 @@ function pickLayer() {
   return 'anchor';
 }
 
-function nextTitle() {
+// ---------- Focus: rate (and get recommendations for) one genre / subgenre ----------
+const inFocus = (p_title, p_focus) =>
+  !p_focus.genre || (genresOf(p_title).includes(p_focus.genre) && (!p_focus.sub || matchesSubgenre(p_title, p_focus.genre, p_focus.sub)));
+
+function focusStats(p_focus) {
+  const v_byId = new Map(v_titles.map((t) => [t.id, t]));
   const v_seen = new Set(v_ratings.map((r) => r.id));
-  const v_pending = v_titles.filter((t) => !v_seen.has(t.id));
+  const v_opinions = v_ratings.filter((r) => r.score !== null && v_byId.has(r.id) && inFocus(v_byId.get(r.id), p_focus));
+  const v_yes = v_opinions.filter((r) => r.score >= 0.5).length;
+  const v_no = v_opinions.length - v_yes;
+  return {
+    ...p_focus,
+    available: v_titles.filter((t) => inFocus(t, p_focus) && !v_seen.has(t.id)).length,
+    rated: v_opinions.length, yes: v_yes, no: v_no, needed: v_config.focusMinRatings,
+    ready: v_opinions.length >= v_config.focusMinRatings && v_yes >= 3 && v_no >= 3,
+  };
+}
+
+// Genres and subgenres with how many titles each has in the base (for the focus menus)
+function genreList() {
+  const v_out = new Map();
+  for (const t of v_titles) {
+    for (const g of genresOf(t)) {
+      const v_entry = v_out.get(g) || { genre: g, count: 0, subs: {} };
+      v_entry.count++;
+      for (const v_sub of Object.keys(v_subgenres[g] || {})) if (matchesSubgenre(t, g, v_sub)) v_entry.subs[v_sub] = (v_entry.subs[v_sub] || 0) + 1;
+      v_out.set(g, v_entry);
+    }
+  }
+  return [...v_out.values()]
+    .sort((a, b) => a.genre.localeCompare(b.genre, 'pt-BR'))
+    .map((e) => ({ ...e, subs: Object.keys(v_subgenres[e.genre] || {}).map((s) => ({ name: s, count: e.subs[s] || 0 })) }));
+}
+
+function nextTitle(p_focus = {}) {
+  const v_seen = new Set(v_ratings.map((r) => r.id));
+  const v_pending = v_titles.filter((t) => !v_seen.has(t.id) && inFocus(t, p_focus));
   if (!v_pending.length) return null;
+  if (p_focus.genre) { // focus: biggest hits of the genre first, then random within it
+    const v_focusRated = focusStats(p_focus).rated;
+    const v_pool = v_focusRated < 10 ? [...v_pending].sort((a, b) => b.votes - a.votes).slice(0, 40) : v_pending;
+    return v_pool[Math.floor(Math.random() * v_pool.length)];
+  }
   const v_rated = v_ratings.filter((r) => r.score !== null).length; // ratings with an opinion
   if (v_rated < v_config.warmup) { // warmup: biggest hits, easy to rate
     const v_hits = [...v_pending].sort((a, b) => b.votes - a.votes).slice(0, v_config.warmupPool);
@@ -158,19 +202,21 @@ const readBody = async (p_req) => {
 };
 
 const v_server = createServer(async (p_req, p_res) => {
+  const v_url = new URL(p_req.url, 'http://localhost');
+  const v_path = v_url.pathname;
   try {
     // Used by a newer Radar starting up: this one closes so the new one can take the port
-    if (p_req.url === '/api/shutdown' && p_req.method === 'POST') {
+    if (v_path === '/api/shutdown' && p_req.method === 'POST') {
       json(p_res, { ok: true });
       console.log('Uma versão nova do Radar foi aberta. Esta janela pode ser fechada.');
       return setTimeout(() => process.exit(0), 300);
     }
 
-    if (p_req.url === '/api/status') {
+    if (v_path === '/api/status') {
       return json(p_res, { hasKey: await hasKey(), titles: v_titles.length, fetch: v_fetch });
     }
 
-    if (p_req.url === '/api/setup' && p_req.method === 'POST') {
+    if (v_path === '/api/setup' && p_req.method === 'POST') {
       const { key } = await readBody(p_req);
       const v_key = String(key || '').trim();
       if (!/^\w{20,}$/.test(v_key) || !(await saveKey(v_key))) return json(p_res, { ok: false }, 400);
@@ -178,19 +224,26 @@ const v_server = createServer(async (p_req, p_res) => {
       return json(p_res, { ok: true });
     }
 
-    if (p_req.url === '/api/fetch-more' && p_req.method === 'POST') {
+    if (v_path === '/api/fetch-more' && p_req.method === 'POST') {
       if (!(await hasKey())) return json(p_res, { ok: false }, 400);
-      startFetch(v_titles.length ? v_config.moreBatch : v_config.firstBatch);
+      const { genre, sub } = await readBody(p_req);
+      const v_focus = { genre: typeof genre === 'string' ? genre : '', sub: typeof sub === 'string' ? sub : '' };
+      if (v_focus.genre) startFetch(v_config.focusBatch, v_focus);
+      else startFetch(v_titles.length ? v_config.moreBatch : v_config.firstBatch);
       return json(p_res, { ok: true });
     }
 
-    if (p_req.url === '/api/next') return json(p_res, { title: nextTitle(), options: v_options, stats: stats() });
+    const v_focus = { genre: v_url.searchParams.get('genre') || '', sub: v_url.searchParams.get('sub') || '' };
+    if (v_path === '/api/next') {
+      return json(p_res, { title: nextTitle(v_focus), options: v_options, stats: stats(), focus: focusStats(v_focus) });
+    }
+    if (v_path === '/api/genres') return json(p_res, { genres: genreList(), focus: focusStats(v_focus) });
 
     // Everything the recommendations page needs (titles + ratings), the model runs in the browser
-    if (p_req.url === '/api/data') return json(p_res, { titles: v_titles, ratings: v_ratings });
+    if (v_path === '/api/data') return json(p_res, { titles: v_titles, ratings: v_ratings });
 
     // Weights screen settings
-    if (p_req.url === '/api/settings') {
+    if (v_path === '/api/settings') {
       if (p_req.method === 'POST') {
         await writeFile(v_config.settingsFile, JSON.stringify(await readBody(p_req), null, 2), 'utf8');
         return json(p_res, { ok: true });
@@ -199,7 +252,7 @@ const v_server = createServer(async (p_req, p_res) => {
     }
 
     // Active learning: the model sends the titles it is most unsure about; they get shown sooner
-    if (p_req.url === '/api/uncertain' && p_req.method === 'POST') {
+    if (v_path === '/api/uncertain' && p_req.method === 'POST') {
       const { ids } = await readBody(p_req);
       v_uncertain = Array.isArray(ids) ? ids.filter((id) => typeof id === 'string').slice(0, 200) : [];
       await writeFile(v_config.uncertainFile, JSON.stringify(v_uncertain), 'utf8');
@@ -207,15 +260,15 @@ const v_server = createServer(async (p_req, p_res) => {
     }
 
     // Where to watch in Brazil (streaming, rent, buy), from TMDB
-    if (p_req.url.startsWith('/api/providers?')) {
-      const v_id = new URL(p_req.url, 'http://x').searchParams.get('id') || '';
+    if (v_path === '/api/providers') {
+      const v_id = v_url.searchParams.get('id') || '';
       const [, v_type, v_tmdbId] = v_id.match(/^(movie|tv)-(\d+)$/) || [];
       if (!v_type) return json(p_res, { error: 'invalid' }, 400);
       return json(p_res, await providers(v_type, v_tmdbId));
     }
 
     // "Minha lista": everything marked as "Tenho interesse", newest first
-    if (p_req.url === '/api/list') {
+    if (v_path === '/api/list') {
       const v_list = v_ratings
         .filter((r) => r.choice === 'interested')
         .reverse()
@@ -225,7 +278,7 @@ const v_server = createServer(async (p_req, p_res) => {
     }
 
     // Remove from the list without a negative signal for training
-    if (p_req.url === '/api/list/remove' && p_req.method === 'POST') {
+    if (v_path === '/api/list/remove' && p_req.method === 'POST') {
       const { id } = await readBody(p_req);
       const v_rating = v_ratings.find((r) => r.id === id && r.choice === 'interested');
       if (!v_rating) return json(p_res, { error: 'invalid' }, 400);
@@ -234,7 +287,7 @@ const v_server = createServer(async (p_req, p_res) => {
       return json(p_res, { ok: true });
     }
 
-    if (p_req.url === '/api/rate' && p_req.method === 'POST') {
+    if (v_path === '/api/rate' && p_req.method === 'POST') {
       const { id, choice, detail } = await readBody(p_req);
       const v_option = v_options.find((o) => o.key === choice);
       const v_detail = detail ? v_details[detail] : null;
@@ -246,13 +299,12 @@ const v_server = createServer(async (p_req, p_res) => {
       return json(p_res, { ok: true });
     }
 
-    if (p_req.url === '/api/undo' && p_req.method === 'POST') {
+    if (v_path === '/api/undo' && p_req.method === 'POST') {
       const v_last = v_ratings.pop();
       await saveRatings();
       return json(p_res, { title: v_last ? v_titles.find((t) => t.id === v_last.id) : null });
     }
 
-    const v_path = p_req.url.split('?')[0];
     const v_file = v_path === '/' ? 'index.html' : v_path.slice(1);
     if (!/^[\w.-]+$/.test(v_file)) return json(p_res, { error: 'not found' }, 404);
     const v_content = await readFile(join(v_config.publicDir, v_file));

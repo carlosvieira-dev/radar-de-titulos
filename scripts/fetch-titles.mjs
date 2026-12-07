@@ -8,6 +8,8 @@
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fetchDetails, tmdb, toTitle } from './tmdb.mjs';
+import { v_seriesGenres } from '../app/public/features.js';
+import { v_subgenres } from '../app/public/subgenres.js';
 
 // Tuning
 const v_config = {
@@ -26,8 +28,43 @@ const v_config = {
 
 const pick = (p_list) => p_list[Math.floor(Math.random() * p_list.length)];
 
-// Discover filters for each layer (a new random variation on every call)
+// Optional focus (set by the app): only one genre, and optionally one subgenre
+// Usage: GENRE=Terror SUBGENRE="Found footage" node scripts/fetch-titles.mjs
+const v_focus = { genre: process.env.GENRE || '', sub: process.env.SUBGENRE || '' };
+const v_focusIds = { movie: null, tv: null, keywords: '' };
+if (v_focus.genre) {
+  for (const v_type of ['movie', 'tv']) {
+    const { genres } = await tmdb(`/genre/${v_type}/list`);
+    const v_match = genres.find((g) => g.name === v_focus.genre || (v_seriesGenres[g.name] || []).includes(v_focus.genre));
+    v_focusIds[v_type] = v_match?.id ?? null;
+  }
+  if (!v_focusIds.movie && !v_focusIds.tv) throw new Error(`Genre not found on TMDB: ${v_focus.genre}`);
+  if (v_focus.sub) {
+    const v_ids = [];
+    for (const v_word of v_subgenres[v_focus.genre]?.[v_focus.sub] || []) {
+      const { results } = await tmdb('/search/keyword', { query: v_word });
+      const v_exact = results.find((k) => k.name.toLowerCase() === v_word);
+      if (v_exact) v_ids.push(v_exact.id);
+    }
+    v_focusIds.keywords = v_ids.join('|'); // "|" = any of them
+  }
+}
+// Some genres (horror, for example) have lower ratings overall: relax the filters a little when focused
+if (v_focus.genre) Object.assign(v_config, { minRating: 6.3, anchorMinVotes: { movie: 500, tv: 200 } });
+// Types to fetch: both, or only those that have the focused genre (TV has no "Terror", for example)
+const v_typeShares = v_focus.genre
+  ? Object.fromEntries(['movie', 'tv'].filter((t) => v_focusIds[t]).map((t, i, a) => [t, 1 / a.length]))
+  : v_config.typeShare;
+
 function layerFilters(p_layer, p_type) {
+  const v_filters = baseFilters(p_layer, p_type);
+  if (v_focusIds[p_type]) v_filters.with_genres = v_focusIds[p_type];
+  if (v_focusIds.keywords) v_filters.with_keywords = v_focusIds.keywords;
+  return v_filters;
+}
+
+// Discover filters for each layer (a new random variation on every call)
+function baseFilters(p_layer, p_type) {
   const v_dateField = p_type === 'movie' ? 'primary_release_date' : 'first_air_date';
   if (p_layer === 'anchor') {
     return { sort_by: 'vote_average.desc', 'vote_count.gte': v_config.anchorMinVotes[p_type] };
@@ -75,7 +112,7 @@ const v_known = new Set(v_existing.map((t) => t.id));
 // Collect new ids per layer and type
 const v_queue = []; // { type, id, layer }
 for (const [v_layer, v_layerShare] of Object.entries(v_config.mix)) {
-  for (const [v_type, v_typeShare] of Object.entries(v_config.typeShare)) {
+  for (const [v_type, v_typeShare] of Object.entries(v_typeShares)) {
     const v_target = Math.round(v_config.batchSize * v_layerShare * v_typeShare);
     let v_found = 0, v_tries = 0;
     while (v_found < v_target && v_tries < v_target) { // tries cap avoids endless loops

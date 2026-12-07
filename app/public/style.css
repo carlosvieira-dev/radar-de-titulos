@@ -1,7 +1,8 @@
 /* Size and spacing knobs: change these first */
 :root {
   --base-font: 16px;      /* overall text size */
-  --poster-width: 220px;  /* poster size on wide screens */
+  --poster-width: 260px;  /* poster size on wide screens */
+  --page-width: 1100px;   /* max width of the rating screen */
   --gap: 24px;            /* space between blocks */
   --radius: 12px;
 
@@ -12,8 +13,9 @@
   --accent: #c2410c;
   --border: #e4e2dc;
 }
+/* Dark theme is off by default; to turn it on, add data-theme="dark" to the <html> tag of the pages */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="dark"] {
     --bg: #141416;
     --surface: #1e1e22;
     --text: #ececef;
@@ -26,7 +28,7 @@
 * { box-sizing: border-box; }
 body {
   margin: 0 auto;
-  max-width: 860px;
+  max-width: var(--page-width);
   padding: var(--gap) 16px;
   font: var(--base-font)/1.5 system-ui, sans-serif;
   background: var(--bg);
@@ -168,3 +170,18 @@ details.panel summary { cursor: pointer; }
   .settings-grid, .compare { grid-template-columns: 1fr; }
 }
 .row button.undo { background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+
+/* Focus bar (genre / subgenre) */
+.focus {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+  margin-top: var(--gap); padding: 12px 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  font-size: 0.95em;
+}
+.focus select {
+  font: inherit; margin-left: 6px; padding: 6px 10px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
+}
+.focus-progress { color: var(--muted); font-size: 0.9em; flex: 1 1 240px; }
+.reco-btn { background: var(--accent) !important; color: #fff !important; border-color: var(--accent) !important; }
+.focus-title { margin: var(--gap) 0 0; font-size: 1.3em; }

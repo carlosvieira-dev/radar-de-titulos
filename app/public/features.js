@@ -38,7 +38,7 @@ export const v_weightLabels = {
 const v_limits = { countries: 30, languages: 20, keywords: 150 }; // the rest goes to "other" / is ignored
 
 // TMDB uses different (English, combined) genres for series: map them to the movie genres
-const v_seriesGenres = {
+export const v_seriesGenres = {
   'Action & Adventure': ['Ação', 'Aventura'],
   'Sci-Fi & Fantasy': ['Ficção científica', 'Fantasia'],
   'War & Politics': ['Guerra', 'Política'],
