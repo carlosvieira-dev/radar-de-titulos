@@ -1,0 +1,42 @@
+# Radar de Títulos
+
+A personal recommender for movies, series and books that favors **discovery** over engagement.
+
+Streaming platforms recommend what keeps you watching. Radar de Títulos does the opposite: it learns from what you liked and didn't like, and points you to things you probably wouldn't find on your own, like award winners, festival picks and smaller productions.
+
+> Status: early stage (v0). The app interface is in Portuguese (pt-BR); code and docs are in English.
+
+## How it works (planned)
+
+1. **Titles with features.** Each title gets comparable features: genres, year, runtime, country, rating, awards. Movie and series data come from [TMDB](https://www.themoviedb.org/); books from [Open Library](https://openlibrary.org/).
+2. **Your ratings become training data.** "Watched and liked", "didn't like", "want to watch" and so on.
+3. **Titles become vectors.** One-hot encoding for categories, normalization for numbers, with adjustable weights.
+4. **A small neural network learns your taste.** Built with TensorFlow.js.
+5. **Recommendations with a discovery bias.** Compared side by side with a "default" ranking, so you can see the difference.
+
+## Getting started
+
+Requirements: [Node.js](https://nodejs.org/) and a free TMDB API key.
+
+```bash
+git clone https://github.com/carlosvieira-dev/radar-de-titulos.git
+cd radar-de-titulos
+cp .env.example .env   # then paste your TMDB API key into .env
+```
+
+More steps will be added as the project grows.
+
+## Roadmap
+
+- [ ] v0.1: fetch titles from TMDB and store their features
+- [ ] v0.2: rating screen
+- [ ] v0.3: first trained model and recommendations
+- [ ] Later: books, music, weight-tuning screen, comparison with the default ranking
+
+## Credits
+
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## License
+
+[MIT](LICENSE)

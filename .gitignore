@@ -1,0 +1,6 @@
+# segredos
+.env
+
+# dependencias e dados locais
+node_modules/
+data/*.db
